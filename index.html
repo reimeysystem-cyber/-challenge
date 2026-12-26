@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ゾロ目チャレンジ</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-title" content="ゾロ目">
 <style>
 :root{--felt:#14573f;--deep:#0c3a2a;--ivory:#fbf7ea;--ink:#1d2421;--gold:#ffcb3d;--red:#d8323c}
 *{box-sizing:border-box}
@@ -42,6 +46,11 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 </head>
 <body>
 <main>
+<button id="codeOpen" aria-expanded="false">🎁 コード入力</button>
+<div id="codeBox" hidden>
+<div class="row"><input id="code" aria-label="コード" placeholder="コードを入力" autocomplete="off" style="font:inherit;padding:8px;border-radius:8px;border:0"><button id="codeUse">受け取る</button></div>
+<p id="codeMsg" aria-live="polite" style="text-align:center;margin:4px"></p>
+</div>
 <header><div><h1>ゾロ目チャレンジ</h1><div id="title"></div></div>
 <div style="text-align:right"><div id="coins"></div><button id="mute"></button></div></header>
 
@@ -63,6 +72,11 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 <h2>Xで共有</h2>
 <textarea id="share" aria-label="共有文"></textarea>
 <div class="row"><button id="tweet">Xで共有</button><button id="copy">文面をコピー</button></div>
+<h2>データの引き継ぎ・復旧</h2>
+<p>復旧URLを発行して、メモ帳などに保存してください。復元するときは、下の欄に貼り付けます。</p>
+<textarea id="backup" aria-label="復旧URL" style="height:80px"></textarea>
+<div class="row"><button id="issue">復旧URLを発行</button><button id="restore">このURLから復元</button></div>
+<p id="note" aria-live="polite" style="text-align:center"></p>
 <div class="row"><button id="reset">データを初期化</button></div>
 </main>
 <script>
@@ -75,8 +89,14 @@ const SKINS=[
  {id:'ruby',name:'紅玉',price:80,bg:'linear-gradient(135deg,#f0525c,#9b1020)',edge:'#5e0913',pip:'#fff',one:'#ffe27a'},
  {id:'wagara',name:'市松模様',price:300,bg:'repeating-conic-gradient(#2d5aa8 0 25%,#24498a 0 50%) 0 0/34px 34px',edge:'#132a54',pip:'#fff',one:'#ffcb3d'},
  {id:'neon',name:'ネオン',price:1000,bg:'#14102b',edge:'#43208a',pip:'#4dfcff',one:'#ff4fd8',glow:'0 0 18px #9b5cff'},
- {id:'gold',name:'黄金',price:5000,bg:'linear-gradient(135deg,#fff3a8,#e5a516,#fff0a0,#b77908)',edge:'#7a5200',pip:'#4a2c00',one:'#a50016',glow:'0 0 22px #ffcb3d'}
+ {id:'gold',name:'黄金',price:5000,bg:'linear-gradient(135deg,#fff3a8,#e5a516,#fff0a0,#b77908)',edge:'#7a5200',pip:'#4a2c00',one:'#a50016',glow:'0 0 22px #ffcb3d'},
+ {id:'xmas',name:'クリスマス限定',price:0,limited:1,bg:'repeating-linear-gradient(45deg,#c4202c 0 12px,#17703f 12px 24px)',edge:'#ffffff',pip:'#fff',one:'#ffd84a',glow:'0 0 16px #fff'}
 ];
+// ★コードはここに追加（左側は必ず小文字で書く）
+const CODES={
+ start:{coins:50},
+ christmas:{skin:'xmas'}
+};
 // priceがあれば購入式、condがあれば条件達成で解放
 const TITLES=[
  {id:'new',name:'かけだし',price:0},
@@ -90,7 +110,7 @@ const TITLES=[
  {id:'five',name:'奇跡の目撃者',need:'5個のゾロ目を達成',cond:()=>S.win[5]>0,rare:1},
  {id:'six',name:'伝説の六連星',need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,rare:1}
 ];
-const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',skins:['ivory'],titles:['new'],tries:{2:0,3:0,4:0,5:0,6:0},win:{2:0,3:0,4:0,5:0,6:0}});
+const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',time:0,codes:[],skins:['ivory'],titles:['new'],tries:{2:0,3:0,4:0,5:0,6:0},win:{2:0,3:0,4:0,5:0,6:0}});
 let S=fresh();
 try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
@@ -112,9 +132,20 @@ function drawDice(){
  const k=SKINS.find(s=>s.id===S.skin);
  $('dice').innerHTML=faces.map(v=>`<div class="die ${v===1?'one':''}" role="img" aria-label="${v}" style="--edge:${k.edge};--pip:${k.pip};--one:${k.one};--glow:${k.glow||'0 0 0 transparent'};background:${k.bg}">${[...Array(9)].map((_,i)=>PIPS[v].includes(i)?'<i></i>':'<span></span>').join('')}</div>`).join('');
 }
+const playTime=()=>{const m=Math.floor(S.time/60);return m<60?`${m}分`:`${Math.floor(m/60)}時間${m%60}分`};
 function shareText(){
- const total=S.manual+S.auto,rare=TITLES.filter(t=>t.rare&&S.titles.includes(t.id)).map(t=>t.name);
- return `🎲ゾロ目チャレンジの記録🎲\n称号：${TITLES.find(t=>t.id===S.title).name}\n総ロール：${total}回\nゾロ目：${S.hits}回（${total?(S.hits/total*100).toFixed(1):'0.0'}%）\n所持コイン：${S.coins}枚`+(rare.length?`\nレア称号：${rare.join('、')}`:'')+'\n#ゾロ目チャレンジ';
+ const total=S.manual+S.auto,rare=TITLES.filter(t=>t.rare&&S.titles.includes(t.id)).map(t=>t.name),best=[6,5,4,3,2].find(n=>S.win[n]);
+ // Xの文字数制限に収まるよう、レア称号は1つ＋残りの数にする
+ return ['🎲ゾロ目チャレンジ🎲',
+  `称号：${TITLES.find(t=>t.id===S.title).name}`,
+  `プレイ時間：${playTime()}`,
+  `使用スキン：${SKINS.find(k=>k.id===S.skin).name}`,
+  `ロール：${total}回`,
+  `ゾロ目：${S.hits}回（${total?(S.hits/total*100).toFixed(1):'0.0'}%）`,
+  `所持コイン：${S.coins}枚`,
+  best?`最高：${best}個ゾロ目`:'',
+  rare.length?`レア称号：${rare.at(-1)}${rare.length>1?` ほか${rare.length-1}`:''}`:'',
+  '#ゾロ目チャレンジ'].filter(Boolean).join('\n');
 }
 function shop(el,list,owned,cur){
  $(el).innerHTML=list.map(x=>{const has=S[owned].includes(x.id),eq=S[cur]===x.id;
@@ -134,7 +165,7 @@ function render(){
  $('auto').disabled=!open||(busy&&!left);
  $('times').disabled=!open||left>0;
  $('auto').textContent=!open?`🔒 あと${10-S.manual}回の手動で解放`:left?`停止する（残り${left===Infinity?'∞':left}）`:'自動ロール開始';
- shop('skins',SKINS,'skins','skin');shop('titles',TITLES,'titles','title');
+ shop('skins',SKINS.filter(x=>!x.limited||S.skins.includes(x.id)),'skins','skin');shop('titles',TITLES,'titles','title');
  $('stats').innerHTML=`<p>総ロール ${total}回（手動 ${S.manual}／自動 ${S.auto}）<br>ゾロ目 ${S.hits}回、ゾロ目率 ${total?(S.hits/total*100).toFixed(2):'0.00'}%<br>所持 ${S.coins}コイン、累計獲得 ${S.earned}コイン</p><table><tr><th>個数</th><th>挑戦</th><th>達成</th></tr>${[2,3,4,5,6].map(n=>`<tr><td>${n}個</td><td>${S.tries[n]}</td><td>${S.win[n]}</td></tr>`).join('')}</table>`;
  $('share').value=shareText();
 }
@@ -170,6 +201,19 @@ function roll(isAuto){
   if(left>0)setTimeout(()=>{if(left>0)roll(true)},same===n?1500:300);
  },isAuto?300:600);
 }
+$('codeOpen').onclick=()=>{$('codeBox').hidden=!$('codeBox').hidden;$('codeOpen').setAttribute('aria-expanded',!$('codeBox').hidden)};
+$('codeUse').onclick=()=>{
+ // 大文字・小文字・全角を区別しない
+ const c=$('code').value.normalize('NFKC').trim().toLowerCase(),say=t=>$('codeMsg').textContent=t;
+ if(!Object.hasOwn(CODES,c))return say('そのコードは使えません。');
+ if(S.codes.includes(c))return say('このコードは受け取り済みです。');
+ const g=CODES[c];
+ if(g.coins){S.coins+=g.coins;S.earned+=g.coins}
+ if(g.skin&&!S.skins.includes(g.skin))S.skins.push(g.skin);
+ S.codes.push(c);$('code').value='';save();render();beep([659,880,1175]);
+ say(g.coins?`${g.coins}コインを受け取りました！`:'限定スキンを受け取りました！スキン欄から装備できます。');
+};
+$('code').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('codeUse').click()};
 $('roll').onclick=()=>roll(false);
 $('auto').onclick=()=>{if(left){left=0;render()}else if(S.manual>=10){left=Number($('times').value);roll(true)}};
 $('counts').onclick=e=>{const n=+e.target.dataset.n;if(!n||busy||left)return;S.n=n;faces=Array.from({length:n},(_,i)=>i%6+1);$('table').classList.remove('win');drawDice();save();render()};
@@ -185,8 +229,47 @@ $('reset').onclick=()=>{
  left=0;if(busy)return;
  armed=false;S=fresh();faces=[1,6];save();drawDice();render();$('reset').textContent='データを初期化';
 };
+// 復旧データは書き換え可能なので、正しい値だけを取り込む
+const num=v=>Number.isSafeInteger(v)&&v>=0?v:0;
+function decode(text){
+ const d=JSON.parse(atob(text.trim().split('#save=').pop()));
+ if(!Number.isSafeInteger(d.coins))throw 0;
+ const r=fresh();
+ ['coins','earned','manual','auto','hits','time'].forEach(k=>r[k]=num(d[k]));
+ [2,3,4,5,6].forEach(n=>{r.tries[n]=num(d.tries?.[n]);r.win[n]=num(d.win?.[n])});
+ if(Array.isArray(d.codes))r.codes=d.codes.filter(c=>typeof c==='string');
+ r.pin=d.pin===true;r.mute=d.mute===true;
+ if([2,3,4,5,6].includes(d.n))r.n=d.n;
+ [['skins','skin',SKINS],['titles','title',TITLES]].forEach(([owned,cur,list])=>{
+  list.forEach(x=>{if(d[owned]?.includes(x.id)&&!r[owned].includes(x.id))r[owned].push(x.id)});
+  if(r[owned].includes(d[cur]))r[cur]=d[cur];
+ });
+ return r;
+}
+$('issue').onclick=async()=>{
+ $('backup').value=location.href.split('#')[0]+'#save='+btoa(JSON.stringify(S));
+ try{await navigator.clipboard.writeText($('backup').value);$('note').textContent='発行してコピーしました。'}
+ catch(e){$('backup').select();$('note').textContent='発行しました。欄の文字をコピーしてください。'}
+};
+$('restore').onclick=()=>{
+ if(busy||left){$('note').textContent='ロールを止めてから復元してください。';return}
+ try{S=decode($('backup').value)}catch(e){$('note').textContent='復旧URLが正しくありません。全体を貼り付けてください。';return}
+ save();faces=Array.from({length:S.n},(_,i)=>i%6+1);drawDice();render();
+ $('note').textContent='復元しました。';
+};
+if(location.hash.startsWith('#save=')){
+ $('backup').value=location.href;
+ $('note').textContent='復旧データがあります。「このURLから復元」を押すと、今のデータを上書きします。';
+ history.replaceState(null,'',location.pathname);
+}
 faces=Array.from({length:S.n},(_,i)=>i%6+1);
 drawDice();render();
+// 画面を表示している間だけプレイ時間を数える
+setInterval(()=>{
+ if(document.hidden)return;
+ const before=playTime();S.time++;save();
+ if(before!==playTime()&&document.activeElement!==$('share'))$('share').value=shareText();
+},1000);
 </script>
 </body>
 </html>
