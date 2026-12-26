@@ -42,6 +42,11 @@ table{width:100%;border-collapse:collapse;text-align:right}
 td,th{padding:4px;border-bottom:1px solid #ffffff22}
 textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 @media(prefers-reduced-motion:reduce){.die,.confetti{animation:none!important}}
+.many{zoom:.8}
+#tabs{position:sticky;top:0;z-index:2;background:var(--deep);padding:8px 0;margin-top:20px}
+.panel{max-height:420px;overflow-y:auto}
+#skins,#titles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.item{flex-direction:column;justify-content:space-between;text-align:center;border:1px solid #ffffff33;border-radius:10px;padding:8px}
 </style>
 </head>
 <body>
@@ -67,7 +72,7 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 <p id="pay" style="text-align:center"></p>
 
 <h2>サイコロスキン</h2><div id="skins"></div>
-<h2>称号</h2><div id="titles"></div>
+<h2>称号</h2><div class="row" id="cats"></div><div id="titles"></div>
 <h2>統計データ</h2><div id="stats"></div>
 <h2>Xで共有</h2>
 <textarea id="share" aria-label="共有文"></textarea>
@@ -82,21 +87,26 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 <script>
 const $=id=>document.getElementById(id);
 const KEY='zorome-v1';
-const PAY={2:10,3:50,4:250,5:1500,6:8000};
-const NEAR={2:0,3:2,4:8,5:30,6:100};
+const PAY={2:10,3:50,4:250,5:1500,6:8000,7:40000,8:200000,9:1000000,10:5000000};
+const NS=[2,3,4,5,6,7,8,9,10];
+const NEAR={2:0,3:2,4:8,5:30,6:100,7:300,8:1000,9:3000,10:10000};
 const SKINS=[
  {id:'ivory',name:'象牙（標準）',price:0,bg:'#fbf7ea',edge:'#b9b095',pip:'#1d2421',one:'#d8323c'},
  {id:'ruby',name:'紅玉',price:80,bg:'linear-gradient(135deg,#f0525c,#9b1020)',edge:'#5e0913',pip:'#fff',one:'#ffe27a'},
  {id:'wagara',name:'市松模様',price:300,bg:'repeating-conic-gradient(#2d5aa8 0 25%,#24498a 0 50%) 0 0/34px 34px',edge:'#132a54',pip:'#fff',one:'#ffcb3d'},
  {id:'neon',name:'ネオン',price:1000,bg:'#14102b',edge:'#43208a',pip:'#4dfcff',one:'#ff4fd8',glow:'0 0 18px #9b5cff'},
  {id:'gold',name:'黄金',price:5000,bg:'linear-gradient(135deg,#fff3a8,#e5a516,#fff0a0,#b77908)',edge:'#7a5200',pip:'#4a2c00',one:'#a50016',glow:'0 0 22px #ffcb3d'},
- {id:'xmas',name:'クリスマス限定',price:0,limited:1,bg:'repeating-linear-gradient(45deg,#c4202c 0 12px,#17703f 12px 24px)',edge:'#ffffff',pip:'#fff',one:'#ffd84a',glow:'0 0 16px #fff'}
+ {id:'xmas',name:'クリスマス限定',price:0,limited:1,bg:'repeating-linear-gradient(45deg,#c4202c 0 12px,#17703f 12px 24px)',edge:'#ffffff',pip:'#fff',one:'#ffd84a',glow:'0 0 16px #fff'},
+ {id:'sakura',name:'桜',price:500,bg:'linear-gradient(135deg,#fff0f5,#ffa9c6)',edge:'#c96a8b',pip:'#7a2344',one:'#d8124f'},
+ {id:'ocean',name:'深海',price:1500,bg:'linear-gradient(160deg,#35c2d6,#06325c)',edge:'#021c36',pip:'#e8fdff',one:'#ffd36b'},
+ {id:'wood',name:'木目',price:2500,bg:'repeating-linear-gradient(95deg,#b67c46 0 7px,#9d6534 7px 11px)',edge:'#5c3717',pip:'#2b1606',one:'#a3121b'},
+ {id:'galaxy',name:'銀河',price:8000,bg:'radial-gradient(circle at 30% 25%,#7b4dd6,#1b1150 55%,#05020f)',edge:'#000',pip:'#fff',one:'#7ff7ff',glow:'0 0 18px #6c7bff'},
+ {id:'rainbow',name:'虹（6個達成者限定）',price:0,need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,bg:'linear-gradient(135deg,#ff5f6d,#ffc371,#7ed957,#38b6ff,#b06cff)',edge:'#555',pip:'#fff',one:'#1d2421',glow:'0 0 16px #fff'}
 ];
 // ★コードはここに追加（左側は必ず小文字で書く）
 const CODES={
  start:{coins:50},
- christmas:{skin:'xmas'},
- nenmatu:{coins:2026},
+ christmas:{skin:'xmas'}
 };
 // priceがあれば購入式、condがあれば条件達成で解放
 const TITLES=[
@@ -105,15 +115,31 @@ const TITLES=[
  {id:'gambler',name:'勝負師',price:500},
  {id:'rich',name:'大富豪',price:3000},
  {id:'god',name:'サイコロの神',price:20000,rare:1},
+ {id:'collector',name:'コイン長者',need:'累計1万コイン獲得',cond:()=>S.earned>=10000},
+ {id:'thousand',name:'千投の達人',need:'合計1000回振る',cond:()=>S.manual+S.auto>=1000},
+ {id:'keep',name:'継続は力',need:'プレイ時間1時間',cond:()=>S.time>=3600},
+ {id:'allskin',name:'おしゃれ上手',need:'スキンを5種類所持',cond:()=>S.skins.length>=5},
+ {id:'seven',name:'七福の主',need:'7個のゾロ目を達成',cond:()=>S.win[7]>0,rare:1},
+ {id:'ten',name:'十全の覇者',need:'10個のゾロ目を達成',cond:()=>S.win[10]>0,rare:1},
+ {id:'sk8',name:'スキン収集家',need:'スキンを8種類所持',cond:()=>S.skins.length>=8},
+ {id:'niji',name:'虹の使い手',need:'虹スキンを入手',cond:()=>S.skins.includes('rainbow')},
+ {id:'santa',name:'聖夜の使者',need:'クリスマス限定スキンを入手',cond:()=>S.skins.includes('xmas')},
  {id:'first',name:'はじめてのゾロ目',need:'ゾロ目を1回達成',cond:()=>S.hits>0},
  {id:'hundred',name:'百戦錬磨',need:'合計100回振る',cond:()=>S.manual+S.auto>=100},
  {id:'pin',name:'ピンゾロ使い',need:'3個以上で1のゾロ目',cond:()=>S.pin,rare:1},
  {id:'five',name:'奇跡の目撃者',need:'5個のゾロ目を達成',cond:()=>S.win[5]>0,rare:1},
  {id:'six',name:'伝説の六連星',need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,rare:1}
 ];
-const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',time:0,codes:[],skins:['ivory'],titles:['new'],tries:{2:0,3:0,4:0,5:0,6:0},win:{2:0,3:0,4:0,5:0,6:0}});
+const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',time:0,codes:[],skins:['ivory'],titles:['new'],tries:Object.fromEntries(NS.map(n=>[n,0])),win:Object.fromEntries(NS.map(n=>[n,0]))});
 let S=fresh();
 try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+// 古いデータに7〜10個の記録欄を補う
+S.tries={...fresh().tries,...S.tries};S.win={...fresh().win,...S.win};
+function unlock(){
+ const got=[];
+ [[TITLES,'titles'],[SKINS,'skins']].forEach(([list,owned])=>list.forEach(x=>{if(x.cond&&!S[owned].includes(x.id)&&x.cond()){S[owned].push(x.id);got.push(x.name)}}));
+ return got;
+}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let busy=false,left=0,faces=[1,6];
 
@@ -131,11 +157,12 @@ function beep(freqs,gap=.08,type='triangle'){
 const PIPS={1:[4],2:[2,6],3:[2,4,6],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
 function drawDice(){
  const k=SKINS.find(s=>s.id===S.skin);
+ $('dice').classList.toggle('many',faces.length>6);
  $('dice').innerHTML=faces.map(v=>`<div class="die ${v===1?'one':''}" role="img" aria-label="${v}" style="--edge:${k.edge};--pip:${k.pip};--one:${k.one};--glow:${k.glow||'0 0 0 transparent'};background:${k.bg}">${[...Array(9)].map((_,i)=>PIPS[v].includes(i)?'<i></i>':'<span></span>').join('')}</div>`).join('');
 }
 const playTime=()=>{const m=Math.floor(S.time/60);return m<60?`${m}分`:`${Math.floor(m/60)}時間${m%60}分`};
 function shareText(){
- const total=S.manual+S.auto,rare=TITLES.filter(t=>t.rare&&S.titles.includes(t.id)).map(t=>t.name),best=[6,5,4,3,2].find(n=>S.win[n]);
+ const total=S.manual+S.auto,rare=TITLES.filter(t=>t.rare&&S.titles.includes(t.id)).map(t=>t.name),best=[...NS].reverse().find(n=>S.win[n]);
  // Xの文字数制限に収まるよう、レア称号は1つ＋残りの数にする
  return ['🎲ゾロ目チャレンジ🎲',
   `称号：${TITLES.find(t=>t.id===S.title).name}`,
@@ -155,19 +182,30 @@ function shop(el,list,owned,cur){
   if(!S[owned].includes(x.id)){if(x.cond||S.coins<x.price)return;S.coins-=x.price;S[owned].push(x.id);beep([880,1320])}
   S[cur]=x.id;save();render();if(!busy)drawDice()};
 }
+// 称号の分類
+const CATS={coin:'コイン購入',zoro:'ゾロ目',skin:'スキン',play:'やり込み'};
+const catOf=t=>!t.cond?'coin':['first','pin','five','six','seven','ten'].includes(t.id)?'zoro':['allskin','sk8','niji','santa'].includes(t.id)?'skin':'play';
+let cat='coin';
+function renderCats(){
+ $('cats').innerHTML=Object.entries(CATS).map(([k,name])=>{const list=TITLES.filter(t=>catOf(t)===k);
+  return `<button data-c="${k}" class="${cat===k?'on':''}">${name} ${list.filter(t=>S.titles.includes(t.id)).length}/${list.length}</button>`}).join('');
+ $('cats').onclick=e=>{const c=e.target.dataset.c;if(c){cat=c;render()}};
+}
 function render(){
+ if(unlock().length)save();
+ renderCats();
  const total=S.manual+S.auto,open=S.manual>=10;
  $('coins').textContent=`🪙 ${S.coins}`;
  $('title').textContent=`称号：${TITLES.find(t=>t.id===S.title).name}`;
  $('mute').textContent=S.mute?'🔇 音オフ':'🔊 音オン';
- $('counts').innerHTML=[2,3,4,5,6].map(n=>`<button data-n="${n}" class="${S.n===n?'on':''}" ${busy||left?'disabled':''}>${n}個</button>`).join('');
- $('pay').textContent=`ゾロ目：${PAY[S.n]}コイン（確率 1/${6**(S.n-1)}）`+(NEAR[S.n]?`　あと1個：${NEAR[S.n]}コイン`:'');
+ $('counts').innerHTML=NS.filter(n=>n<=6||S.win[6]>0).map(n=>`<button data-n="${n}" class="${S.n===n?'on':''}" ${busy||left?'disabled':''}>${n}個</button>`).join('');
+ $('pay').textContent=`ゾロ目：${PAY[S.n]}コイン（確率 1/${6**(S.n-1)}）`+(NEAR[S.n]?`　あと1個：${NEAR[S.n]}コイン`:'')+(S.win[6]>0?'':'　🔒6個のゾロ目で7〜10個解放');
  $('roll').disabled=busy||left>0;
  $('auto').disabled=!open||(busy&&!left);
  $('times').disabled=!open||left>0;
  $('auto').textContent=!open?`🔒 あと${10-S.manual}回の手動で解放`:left?`停止する（残り${left===Infinity?'∞':left}）`:'自動ロール開始';
- shop('skins',SKINS.filter(x=>!x.limited||S.skins.includes(x.id)),'skins','skin');shop('titles',TITLES,'titles','title');
- $('stats').innerHTML=`<p>総ロール ${total}回（手動 ${S.manual}／自動 ${S.auto}）<br>ゾロ目 ${S.hits}回、ゾロ目率 ${total?(S.hits/total*100).toFixed(2):'0.00'}%<br>所持 ${S.coins}コイン、累計獲得 ${S.earned}コイン</p><table><tr><th>個数</th><th>挑戦</th><th>達成</th></tr>${[2,3,4,5,6].map(n=>`<tr><td>${n}個</td><td>${S.tries[n]}</td><td>${S.win[n]}</td></tr>`).join('')}</table>`;
+ shop('skins',SKINS.filter(x=>!x.limited||S.skins.includes(x.id)),'skins','skin');shop('titles',TITLES.filter(t=>catOf(t)===cat),'titles','title');
+ $('stats').innerHTML=`<p>総ロール ${total}回（手動 ${S.manual}／自動 ${S.auto}）<br>ゾロ目 ${S.hits}回、ゾロ目率 ${total?(S.hits/total*100).toFixed(2):'0.00'}%<br>所持 ${S.coins}コイン、累計獲得 ${S.earned}コイン</p><table><tr><th>個数</th><th>挑戦</th><th>達成</th></tr>${NS.filter(n=>n<=6||S.win[6]>0).map(n=>`<tr><td>${n}個</td><td>${S.tries[n]}</td><td>${S.win[n]}</td></tr>`).join('')}</table>`;
  $('share').value=shareText();
 }
 function celebrate(){
@@ -188,9 +226,9 @@ function roll(isAuto){
   if(same===n){gain=PAY[n];S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;beep([523,659,784,1047,784,1047],.11);celebrate()}
   else if(n>2&&same===n-1){gain=NEAR[n];text='惜しい！あと1個！';beep([440,554])}
   S.coins+=gain;S.earned+=gain;
-  const got=TITLES.filter(t=>t.cond&&!S.titles.includes(t.id)&&t.cond());
-  got.forEach(t=>S.titles.push(t.id));
-  if(got.length)text+=`　称号「${got.map(t=>t.name).join('」「')}」解放！`;
+  const got=unlock();
+  if(got.length)text+=`　「${got.join('」「')}」解放！`;
+  if(same===6&&n===6&&S.win[6]===1)text+='　🔓 7〜10個が解放！';
   if(!isAuto&&S.manual===10)text+='　🔓 自動ロール解放！';
   $('table').classList.remove('rolling');if(same===n)$('table').classList.add('win');
   drawDice();$('msg').textContent=text+(gain?`　+${gain}コイン`:'');
@@ -237,10 +275,10 @@ function decode(text){
  if(!Number.isSafeInteger(d.coins))throw 0;
  const r=fresh();
  ['coins','earned','manual','auto','hits','time'].forEach(k=>r[k]=num(d[k]));
- [2,3,4,5,6].forEach(n=>{r.tries[n]=num(d.tries?.[n]);r.win[n]=num(d.win?.[n])});
+ NS.forEach(n=>{r.tries[n]=num(d.tries?.[n]);r.win[n]=num(d.win?.[n])});
  if(Array.isArray(d.codes))r.codes=d.codes.filter(c=>typeof c==='string');
  r.pin=d.pin===true;r.mute=d.mute===true;
- if([2,3,4,5,6].includes(d.n))r.n=d.n;
+ if(NS.includes(d.n)&&(d.n<=6||r.win[6]>0))r.n=d.n;
  [['skins','skin',SKINS],['titles','title',TITLES]].forEach(([owned,cur,list])=>{
   list.forEach(x=>{if(d[owned]?.includes(x.id)&&!r[owned].includes(x.id))r[owned].push(x.id)});
   if(r[owned].includes(d[cur]))r[cur]=d[cur];
@@ -264,7 +302,20 @@ if(location.hash.startsWith('#save=')){
  history.replaceState(null,'',location.pathname);
 }
 faces=Array.from({length:S.n},(_,i)=>i%6+1);
-drawDice();render();
+// 見出しごとにまとめて、タブで切り替える
+const tabs=document.createElement('div');tabs.id='tabs';tabs.className='row';
+const heads=[...document.querySelectorAll('main h2')];
+heads[0].before(tabs);
+const panels=heads.map((h,i)=>{
+ const p=document.createElement('div');p.className='panel';p.hidden=i>0;
+ while(h.nextElementSibling&&h.nextElementSibling.tagName!=='H2')p.append(h.nextElementSibling);
+ h.replaceWith(p);
+ const b=document.createElement('button');b.textContent=['スキン','称号','統計','共有','引き継ぎ'][i];b.className=i?'':'on';
+ b.onclick=()=>{panels.forEach((q,j)=>{q.hidden=j!==i;tabs.children[j].className=j===i?'on':''})};
+ tabs.append(b);return p;
+});
+if(location.hash===''&&$('note').textContent)tabs.children[4].click();
+unlock();save();drawDice();render();
 // 画面を表示している間だけプレイ時間を数える
 setInterval(()=>{
  if(document.hidden)return;
