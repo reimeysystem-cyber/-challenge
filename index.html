@@ -60,6 +60,7 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 <div style="text-align:right"><div id="coins"></div><button id="mute"></button></div></header>
 
 <div class="row" id="counts"></div>
+<div class="row"><button id="gamble"></button></div>
 <div id="table">
   <div id="dice"></div>
   <div id="msg" aria-live="polite">サイコロを振ってください</div>
@@ -107,8 +108,7 @@ const SKINS=[
 const CODES={
  start:{coins:50},
  christmas:{skin:'xmas'},
- happynewyear:{coins:2027},
- onemore:{coins:1000}
+ happynewyear:{coins:2027}
 };
 // priceがあれば購入式、condがあれば条件達成で解放
 const TITLES=[
@@ -132,7 +132,7 @@ const TITLES=[
  {id:'five',name:'奇跡の目撃者',need:'5個のゾロ目を達成',cond:()=>S.win[5]>0,rare:1},
  {id:'six',name:'伝説の六連星',need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,rare:1}
 ];
-const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',time:0,codes:[],skins:['ivory'],titles:['new'],tries:Object.fromEntries(NS.map(n=>[n,0])),win:Object.fromEntries(NS.map(n=>[n,0]))});
+const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',gamble:false,time:0,codes:[],skins:['ivory'],titles:['new'],tries:Object.fromEntries(NS.map(n=>[n,0])),win:Object.fromEntries(NS.map(n=>[n,0]))});
 let S=fresh();
 try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
 // 古いデータに7〜10個の記録欄を補う
@@ -201,7 +201,9 @@ function render(){
  $('title').textContent=`称号：${TITLES.find(t=>t.id===S.title).name}`;
  $('mute').textContent=S.mute?'🔇 音オフ':'🔊 音オン';
  $('counts').innerHTML=NS.filter(n=>n<=6||S.win[6]>0).map(n=>`<button data-n="${n}" class="${S.n===n?'on':''}" ${busy||left?'disabled':''}>${n}個</button>`).join('');
- $('pay').textContent=`ゾロ目：${PAY[S.n]}コイン（確率 1/${6**(S.n-1)}）`+(NEAR[S.n]?`　あと1個：${NEAR[S.n]}コイン`:'')+(S.win[6]>0?'':'　🔒6個のゾロ目で7〜10個解放');
+ $('pay').textContent=`ゾロ目：${PAY[S.n]*(S.gamble?3:1)}コイン（確率 1/${6**(S.n-1)}）`+(!S.gamble&&NEAR[S.n]?`　あと1個：${NEAR[S.n]}コイン`:'')+(S.win[6]>0?'':'　🔒6個のゾロ目で7〜10個解放');
+ $('gamble').textContent=S.gamble?'🔥 ギャンブルモード中（1回2コイン）':'ギャンブルモードをオンにする';
+ $('gamble').className=S.gamble?'on':'';$('gamble').disabled=busy||left>0;
  $('roll').disabled=busy||left>0;
  $('auto').disabled=!open||(busy&&!left);
  $('times').disabled=!open||left>0;
@@ -216,7 +218,11 @@ function celebrate(){
   document.body.append(c);setTimeout(()=>c.remove(),2500)}
 }
 function roll(isAuto){
- if(busy)return;busy=true;
+ if(busy)return;
+ const gamble=S.gamble;
+ if(gamble&&S.coins<2){left=0;render();$('msg').textContent='コインが足りません。通常モードで貯めてください。';return}
+ if(gamble){S.coins-=2;save()}
+ busy=true;
  const n=S.n;
  $('table').classList.remove('win');$('table').classList.add('rolling');
  $('msg').textContent='コロコロ…';beep([220,330,260,390],.05,'square');render();
@@ -225,8 +231,8 @@ function roll(isAuto){
   const same=Math.max(...[1,2,3,4,5,6].map(v=>faces.filter(f=>f===v).length));
   isAuto?S.auto++:S.manual++;S.tries[n]++;
   let gain=0,text='残念、もう一度！';
-  if(same===n){gain=PAY[n];S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;beep([523,659,784,1047,784,1047],.11);celebrate()}
-  else if(n>2&&same===n-1){gain=NEAR[n];text='惜しい！あと1個！';beep([440,554])}
+  if(same===n){gain=PAY[n]*(gamble?3:1);S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;beep([523,659,784,1047,784,1047],.11);celebrate()}
+  else if(!gamble&&n>2&&same===n-1){gain=NEAR[n];text='惜しい！あと1個！';beep([440,554])}
   S.coins+=gain;S.earned+=gain;
   const got=unlock();
   if(got.length)text+=`　「${got.join('」「')}」解放！`;
@@ -255,6 +261,7 @@ $('codeUse').onclick=()=>{
  say(g.coins?`${g.coins}コインを受け取りました！`:'限定スキンを受け取りました！スキン欄から装備できます。');
 };
 $('code').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('codeUse').click()};
+$('gamble').onclick=()=>{if(busy||left)return;S.gamble=!S.gamble;save();render()};
 $('roll').onclick=()=>roll(false);
 $('auto').onclick=()=>{if(left){left=0;render()}else if(S.manual>=10){left=Number($('times').value);roll(true)}};
 $('counts').onclick=e=>{const n=+e.target.dataset.n;if(!n||busy||left)return;S.n=n;faces=Array.from({length:n},(_,i)=>i%6+1);$('table').classList.remove('win');drawDice();save();render()};
@@ -279,7 +286,7 @@ function decode(text){
  ['coins','earned','manual','auto','hits','time'].forEach(k=>r[k]=num(d[k]));
  NS.forEach(n=>{r.tries[n]=num(d.tries?.[n]);r.win[n]=num(d.win?.[n])});
  if(Array.isArray(d.codes))r.codes=d.codes.filter(c=>typeof c==='string');
- r.pin=d.pin===true;r.mute=d.mute===true;
+ r.gamble=d.gamble===true;r.pin=d.pin===true;r.mute=d.mute===true;
  if(NS.includes(d.n)&&(d.n<=6||r.win[6]>0))r.n=d.n;
  [['skins','skin',SKINS],['titles','title',TITLES]].forEach(([owned,cur,list])=>{
   list.forEach(x=>{if(d[owned]?.includes(x.id)&&!r[owned].includes(x.id))r[owned].push(x.id)});
