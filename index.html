@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ゾロ目チャレンジ</title>
+<style>
+:root{--felt:#14573f;--deep:#0c3a2a;--ivory:#fbf7ea;--ink:#1d2421;--gold:#ffcb3d;--red:#d8323c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--deep);color:var(--ivory);font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI",Meiryo,sans-serif;line-height:1.6}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.7rem;margin:0;font-weight:900}
+h2{font-size:1.1rem;margin:28px 0 8px;border-bottom:2px solid #ffffff33}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+button{font:inherit;font-weight:700;border:0;border-radius:8px;padding:8px 14px;background:var(--ivory);color:var(--ink);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--gold)}
+button:focus-visible{outline:3px solid #7fd4ff}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:8px 0}
+#coins{font-size:1.5rem;font-weight:900;color:var(--gold)}
+#table{background:var(--felt);border:10px solid #6b4226;border-radius:24px;padding:16px 8px;position:relative;text-align:center}
+#dice{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;min-height:156px;align-content:center}
+.die{width:68px;height:68px;border-radius:14px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:8px;background:var(--bg);box-shadow:0 5px 0 var(--edge),var(--glow,0 0 0 transparent)}
+.die i{width:12px;height:12px;border-radius:50%;place-self:center;background:var(--pip)}
+.die.one i{background:var(--one);width:18px;height:18px}
+.rolling .die{animation:roll .25s linear infinite}
+@keyframes roll{25%{transform:translateY(-12px) rotate(90deg)}50%{transform:rotate(180deg)}75%{transform:translateY(-6px) rotate(270deg)}100%{transform:rotate(360deg)}}
+.win .die{animation:pop .5s 3}
+@keyframes pop{50%{transform:scale(1.2)}}
+#msg{font-size:1.25rem;font-weight:900;min-height:2em}
+#roll{font-size:1.3rem;padding:12px 48px;background:var(--red);color:#fff}
+.float{position:absolute;left:50%;top:40%;transform:translateX(-50%);font-size:2.4rem;font-weight:900;color:var(--gold);text-shadow:0 2px 6px #000;animation:up 1.2s forwards;pointer-events:none}
+@keyframes up{to{top:0;opacity:0}}
+.confetti{position:fixed;top:-10px;width:9px;height:14px;pointer-events:none;animation:fall 1.8s ease-in forwards}
+@keyframes fall{to{transform:translateY(105vh) rotate(720deg)}}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #ffffff22}
+table{width:100%;border-collapse:collapse;text-align:right}
+td,th{padding:4px;border-bottom:1px solid #ffffff22}
+textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
+@media(prefers-reduced-motion:reduce){.die,.confetti{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>ゾロ目チャレンジ</h1><div id="title"></div></div>
+<div style="text-align:right"><div id="coins"></div><button id="mute"></button></div></header>
+
+<div class="row" id="counts"></div>
+<div id="table">
+  <div id="dice"></div>
+  <div id="msg" aria-live="polite">サイコロを振ってください</div>
+  <button id="roll">振る</button>
+  <div class="row">
+    <select id="times" aria-label="自動ロール回数"><option value="10">10回</option><option value="50">50回</option><option value="100">100回</option><option value="Infinity">停止まで</option></select>
+    <button id="auto"></button>
+  </div>
+</div>
+<p id="pay" style="text-align:center"></p>
+
+<h2>サイコロスキン</h2><div id="skins"></div>
+<h2>称号</h2><div id="titles"></div>
+<h2>統計データ</h2><div id="stats"></div>
+<h2>Xで共有</h2>
+<textarea id="share" aria-label="共有文"></textarea>
+<div class="row"><button id="tweet">Xで共有</button><button id="copy">文面をコピー</button></div>
+<div class="row"><button id="reset">データを初期化</button></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='zorome-v1';
+const PAY={2:10,3:50,4:250,5:1500,6:8000};
+const NEAR={2:0,3:2,4:8,5:30,6:100};
+const SKINS=[
+ {id:'ivory',name:'象牙（標準）',price:0,bg:'#fbf7ea',edge:'#b9b095',pip:'#1d2421',one:'#d8323c'},
+ {id:'ruby',name:'紅玉',price:80,bg:'linear-gradient(135deg,#f0525c,#9b1020)',edge:'#5e0913',pip:'#fff',one:'#ffe27a'},
+ {id:'wagara',name:'市松模様',price:300,bg:'repeating-conic-gradient(#2d5aa8 0 25%,#24498a 0 50%) 0 0/34px 34px',edge:'#132a54',pip:'#fff',one:'#ffcb3d'},
+ {id:'neon',name:'ネオン',price:1000,bg:'#14102b',edge:'#43208a',pip:'#4dfcff',one:'#ff4fd8',glow:'0 0 18px #9b5cff'},
+ {id:'gold',name:'黄金',price:5000,bg:'linear-gradient(135deg,#fff3a8,#e5a516,#fff0a0,#b77908)',edge:'#7a5200',pip:'#4a2c00',one:'#a50016',glow:'0 0 22px #ffcb3d'}
+];
+// priceがあれば購入式、condがあれば条件達成で解放
+const TITLES=[
+ {id:'new',name:'かけだし',price:0},
+ {id:'luck',name:'運試し好き',price:50},
+ {id:'gambler',name:'勝負師',price:500},
+ {id:'rich',name:'大富豪',price:3000},
+ {id:'god',name:'サイコロの神',price:20000,rare:1},
+ {id:'first',name:'はじめてのゾロ目',need:'ゾロ目を1回達成',cond:()=>S.hits>0},
+ {id:'hundred',name:'百戦錬磨',need:'合計100回振る',cond:()=>S.manual+S.auto>=100},
+ {id:'pin',name:'ピンゾロ使い',need:'3個以上で1のゾロ目',cond:()=>S.pin,rare:1},
+ {id:'five',name:'奇跡の目撃者',need:'5個のゾロ目を達成',cond:()=>S.win[5]>0,rare:1},
+ {id:'six',name:'伝説の六連星',need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,rare:1}
+];
+const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',skins:['ivory'],titles:['new'],tries:{2:0,3:0,4:0,5:0,6:0},win:{2:0,3:0,4:0,5:0,6:0}});
+let S=fresh();
+try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let busy=false,left=0,faces=[1,6];
+
+let ac;
+function beep(freqs,gap=.08,type='triangle'){
+ if(S.mute)return;
+ try{
+  ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  freqs.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*gap;
+   o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);
+   o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)});
+ }catch(e){}
+}
+
+const PIPS={1:[4],2:[2,6],3:[2,4,6],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function drawDice(){
+ const k=SKINS.find(s=>s.id===S.skin);
+ $('dice').innerHTML=faces.map(v=>`<div class="die ${v===1?'one':''}" role="img" aria-label="${v}" style="--edge:${k.edge};--pip:${k.pip};--one:${k.one};--glow:${k.glow||'0 0 0 transparent'};background:${k.bg}">${[...Array(9)].map((_,i)=>PIPS[v].includes(i)?'<i></i>':'<span></span>').join('')}</div>`).join('');
+}
+function shareText(){
+ const total=S.manual+S.auto,rare=TITLES.filter(t=>t.rare&&S.titles.includes(t.id)).map(t=>t.name);
+ return `🎲ゾロ目チャレンジの記録🎲\n称号：${TITLES.find(t=>t.id===S.title).name}\n総ロール：${total}回\nゾロ目：${S.hits}回（${total?(S.hits/total*100).toFixed(1):'0.0'}%）\n所持コイン：${S.coins}枚`+(rare.length?`\nレア称号：${rare.join('、')}`:'')+'\n#ゾロ目チャレンジ';
+}
+function shop(el,list,owned,cur){
+ $(el).innerHTML=list.map(x=>{const has=S[owned].includes(x.id),eq=S[cur]===x.id;
+  return `<div class="item"><span>${x.name}${x.need?`<br><small>条件：${x.need}</small>`:''}</span><button class="${eq?'on':''}" data-id="${x.id}" ${eq||(!has&&(x.cond||S.coins<x.price))?'disabled':''}>${eq?'装備中':has?'装備する':x.cond?'未達成':x.price+'コインで購入'}</button></div>`}).join('');
+ $(el).onclick=e=>{const x=list.find(i=>i.id===e.target.dataset.id);if(!x)return;
+  if(!S[owned].includes(x.id)){if(x.cond||S.coins<x.price)return;S.coins-=x.price;S[owned].push(x.id);beep([880,1320])}
+  S[cur]=x.id;save();render();if(!busy)drawDice()};
+}
+function render(){
+ const total=S.manual+S.auto,open=S.manual>=10;
+ $('coins').textContent=`🪙 ${S.coins}`;
+ $('title').textContent=`称号：${TITLES.find(t=>t.id===S.title).name}`;
+ $('mute').textContent=S.mute?'🔇 音オフ':'🔊 音オン';
+ $('counts').innerHTML=[2,3,4,5,6].map(n=>`<button data-n="${n}" class="${S.n===n?'on':''}" ${busy||left?'disabled':''}>${n}個</button>`).join('');
+ $('pay').textContent=`ゾロ目：${PAY[S.n]}コイン（確率 1/${6**(S.n-1)}）`+(NEAR[S.n]?`　あと1個：${NEAR[S.n]}コイン`:'');
+ $('roll').disabled=busy||left>0;
+ $('auto').disabled=!open||(busy&&!left);
+ $('times').disabled=!open||left>0;
+ $('auto').textContent=!open?`🔒 あと${10-S.manual}回の手動で解放`:left?`停止する（残り${left===Infinity?'∞':left}）`:'自動ロール開始';
+ shop('skins',SKINS,'skins','skin');shop('titles',TITLES,'titles','title');
+ $('stats').innerHTML=`<p>総ロール ${total}回（手動 ${S.manual}／自動 ${S.auto}）<br>ゾロ目 ${S.hits}回、ゾロ目率 ${total?(S.hits/total*100).toFixed(2):'0.00'}%<br>所持 ${S.coins}コイン、累計獲得 ${S.earned}コイン</p><table><tr><th>個数</th><th>挑戦</th><th>達成</th></tr>${[2,3,4,5,6].map(n=>`<tr><td>${n}個</td><td>${S.tries[n]}</td><td>${S.win[n]}</td></tr>`).join('')}</table>`;
+ $('share').value=shareText();
+}
+function celebrate(){
+ for(let i=0;i<60;i++){const c=document.createElement('div');c.className='confetti';
+  c.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 90% 60%);animation-delay:${Math.random()*.5}s`;
+  document.body.append(c);setTimeout(()=>c.remove(),2500)}
+}
+function roll(isAuto){
+ if(busy)return;busy=true;
+ const n=S.n;
+ $('table').classList.remove('win');$('table').classList.add('rolling');
+ $('msg').textContent='コロコロ…';beep([220,330,260,390],.05,'square');render();
+ setTimeout(()=>{
+  faces=Array.from({length:n},()=>1+Math.floor(Math.random()*6));
+  const same=Math.max(...[1,2,3,4,5,6].map(v=>faces.filter(f=>f===v).length));
+  isAuto?S.auto++:S.manual++;S.tries[n]++;
+  let gain=0,text='残念、もう一度！';
+  if(same===n){gain=PAY[n];S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;beep([523,659,784,1047,784,1047],.11);celebrate()}
+  else if(n>2&&same===n-1){gain=NEAR[n];text='惜しい！あと1個！';beep([440,554])}
+  S.coins+=gain;S.earned+=gain;
+  const got=TITLES.filter(t=>t.cond&&!S.titles.includes(t.id)&&t.cond());
+  got.forEach(t=>S.titles.push(t.id));
+  if(got.length)text+=`　称号「${got.map(t=>t.name).join('」「')}」解放！`;
+  if(!isAuto&&S.manual===10)text+='　🔓 自動ロール解放！';
+  $('table').classList.remove('rolling');if(same===n)$('table').classList.add('win');
+  drawDice();$('msg').textContent=text+(gain?`　+${gain}コイン`:'');
+  if(gain){const f=document.createElement('div');f.className='float';f.textContent='+'+gain;$('table').append(f);setTimeout(()=>f.remove(),1200)}
+  busy=false;
+  if(isAuto&&left>0)left--;
+  save();render();
+  // ゾロ目のときは演出を見せるために長めに待つ
+  if(left>0)setTimeout(()=>{if(left>0)roll(true)},same===n?1500:300);
+ },isAuto?300:600);
+}
+$('roll').onclick=()=>roll(false);
+$('auto').onclick=()=>{if(left){left=0;render()}else if(S.manual>=10){left=Number($('times').value);roll(true)}};
+$('counts').onclick=e=>{const n=+e.target.dataset.n;if(!n||busy||left)return;S.n=n;faces=Array.from({length:n},(_,i)=>i%6+1);$('table').classList.remove('win');drawDice();save();render()};
+$('mute').onclick=()=>{S.mute=!S.mute;save();render()};
+$('tweet').onclick=()=>window.open('https://twitter.com/intent/tweet?text='+encodeURIComponent($('share').value),'_blank','noopener');
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('share').value)}catch(e){$('share').select();if(!document.execCommand('copy'))return}
+ $('copy').textContent='コピーしました';setTimeout(()=>$('copy').textContent='文面をコピー',1500);
+};
+let armed=false;
+$('reset').onclick=()=>{
+ if(!armed){armed=true;$('reset').textContent='もう一度押すと全データを消去します';setTimeout(()=>{armed=false;$('reset').textContent='データを初期化'},3000);return}
+ left=0;if(busy)return;
+ armed=false;S=fresh();faces=[1,6];save();drawDice();render();$('reset').textContent='データを初期化';
+};
+faces=Array.from({length:S.n},(_,i)=>i%6+1);
+drawDice();render();
+</script>
+</body>
+</html>
