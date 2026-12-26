@@ -45,9 +45,10 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 .many{zoom:.8}
 #tabs{position:sticky;top:0;z-index:2;background:var(--deep);padding:8px 0;margin-top:20px}
 .panel{max-height:420px;overflow-y:auto}
-#skins,#titles,#bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+#skins,#titles,#bgs,#fxs,#snds{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 .item{flex-direction:column;justify-content:space-between;text-align:center;border:1px solid #ffffff33;border-radius:10px;padding:8px}
 #msg{text-shadow:0 1px 4px #000}
+@keyframes burst{to{transform:translate(var(--x),var(--y));opacity:0}}
 </style>
 </head>
 <body>
@@ -57,6 +58,12 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 <div class="row"><input id="code" aria-label="コード" placeholder="コードを入力" autocomplete="off" style="font:inherit;padding:8px;border-radius:8px;border:0"><button id="codeUse">受け取る</button></div>
 <p id="codeMsg" aria-live="polite" style="text-align:center;margin:4px"></p>
 </div>
+<details style="margin:8px 0"><summary>❓ 遊び方</summary>
+<p>サイコロの個数を選んで「振る」を押します。全部同じ目（ゾロ目）でコイン獲得。3個以上なら、あと1個でも少しもらえます。<br>
+手動で10回振ると自動ロール、6個のゾロ目で7〜10個が解放されます。<br>
+コインはスキン・背景・称号の購入に使えます。<br>
+ギャンブルモードは1回2コインで、ゾロ目の報酬が3倍（あと1個の報酬はなし）です。<br>
+1日1回のログインボーナスと、毎日のミッションもあります。コインはゲーム内専用です。</p></details>
 <header><div><h1>ゾロ目チャレンジ</h1><div id="title"></div></div>
 <div style="text-align:right"><div id="coins"></div><button id="mute"></button></div></header>
 
@@ -75,7 +82,10 @@ textarea{width:100%;height:150px;border-radius:8px;padding:8px;font:inherit}
 
 <h2>サイコロスキン</h2><div id="skins"></div>
 <h2>背景</h2><div><div id="bgs"></div><div id="custom" hidden><p>画像を選んでください（画像はこの端末内だけに保存します）。</p><input type="file" id="file" accept="image/*"><p id="fileMsg" aria-live="polite"></p></div></div>
+<h2>紙吹雪</h2><div><div class="row"><button id="seasonBtn"></button></div><p id="seasonNote" style="text-align:center"></p><div id="fxs"></div></div>
+<h2>効果音</h2><div><p style="text-align:center">装備すると音を確認できます。</p><div id="snds"></div></div>
 <h2>称号</h2><div class="row" id="cats"></div><div id="titles"></div>
+<h2>今日のミッション</h2><div id="missions"></div>
 <h2>統計データ</h2><div id="stats"></div>
 <h2>Xで共有</h2>
 <textarea id="share" aria-label="共有文"></textarea>
@@ -108,7 +118,8 @@ const SKINS=[
  {id:'matcha',name:'抹茶',price:800,bg:'linear-gradient(135deg,#d5e8a8,#6f9440)',edge:'#3f5a22',pip:'#1f3010',one:'#8c1c13'},
  {id:'mono',name:'モノクロ',price:1200,bg:'#1c1c1c',edge:'#777',pip:'#fff',one:'#bbb'},
  {id:'ice',name:'氷',price:4000,bg:'linear-gradient(135deg,#fff,#a8dcff,#e8f8ff)',edge:'#5b9ccc',pip:'#0d4a7a',one:'#1668d8',glow:'0 0 16px #bfe9ff'},
- {id:'magma',name:'マグマ',price:12000,bg:'radial-gradient(circle at 50% 100%,#ffd23f,#e8480c 40%,#2a0703 80%)',edge:'#160301',pip:'#fff3c4',one:'#fff',glow:'0 0 20px #ff5a1f'}
+ {id:'magma',name:'マグマ',price:12000,bg:'radial-gradient(circle at 50% 100%,#ffd23f,#e8480c 40%,#2a0703 80%)',edge:'#160301',pip:'#fff3c4',one:'#fff',glow:'0 0 20px #ff5a1f'},
+ {id:'omisoka',name:'大晦日（年末限定）',price:300,ye:1,bg:'linear-gradient(160deg,#1d2b64,#3a1c4a)',edge:'#0b1030',pip:'#ffd86b',one:'#ff5a5a',glow:'0 0 16px #ffd86b'}
 ];
 const BGS=[
  {id:'felt',name:'緑のフェルト（標準）',price:0,bg:'#14573f'},
@@ -117,16 +128,35 @@ const BGS=[
  {id:'sunset',name:'夕焼け',price:1500,bg:'linear-gradient(#5b2a86,#d9537a,#c9761f)'},
  {id:'sea',name:'海の底',price:3000,bg:'linear-gradient(#1583a8,#041b36)'},
  {id:'space',name:'宇宙',price:8000,bg:'radial-gradient(1px 1px at 20px 30px,#fff 50%,transparent) 0 0/70px 80px,radial-gradient(2px 2px at 40px 10px,#cde 50%,transparent) 0 0/110px 90px,#080a1e'},
- {id:'custom',name:'好きな画像',price:100000,bg:'#14573f'}
+ {id:'custom',name:'好きな画像',price:100000,bg:'#14573f'},
+ {id:'toshikoshi',name:'年越しの夜（年末限定）',price:300,ye:1,bg:'radial-gradient(circle at 80% 15%,#fff3b0 0 22px,transparent 24px),linear-gradient(#070b24,#27346b)'}
 ];
 // ★コードはここに追加（左側は必ず小文字で書く）
 const CODES={
  start:{coins:50},
- happynewyear:{coins:2027},
- moderator:{coins:7000},
  christmas:{skin:'xmas'},
  haikeifree:{bg:'custom'}
 };
+const FXS=[{id:'color',name:'カラフル紙吹雪',price:0},{id:'gold',name:'金の紙吹雪',price:600},{id:'sakura',name:'桜吹雪',price:1200},{id:'snow',name:'雪',price:2000},{id:'heart',name:'ハート',price:4000},{id:'star',name:'星くず',price:1800},{id:'note',name:'音符',price:2500},{id:'clover',name:'クローバー',price:3000},{id:'coin',name:'コインの雨',price:6000},{id:'rainbow',name:'虹色の帯',price:8000},{id:'hanabi',name:'花火（年末限定）',price:200,ye:1}];
+const SNDS=[{id:'basic',name:'標準ファンファーレ',price:0,f:[523,659,784,1047,784,1047],gap:.11,type:'triangle'},{id:'retro',name:'8bit風',price:800,f:[523,784,1047,1319,1568,2093],gap:.07,type:'square'},{id:'bell',name:'鈴の音',price:1500,f:[1568,2093,1568,2637,2093,3136],gap:.12,type:'sine'},{id:'wa',name:'和風',price:2500,f:[440,494,659,698,880,988],gap:.16,type:'triangle'},{id:'clear',name:'ゲームクリア',price:1200,f:[392,523,659,784,659,784,1047],gap:.09,type:'square'},{id:'space',name:'宇宙',price:3500,f:[200,400,800,1600,2400,3200],gap:.06,type:'sawtooth'},{id:'taiko',name:'太鼓',price:2000,f:[90,90,130,90,90,160],gap:.14,type:'sine',dur:.25},{id:'orch',name:'豪華ファンファーレ',price:7000,f:[523,523,523,659,784,659,1047],gap:.15,type:'sawtooth',dur:.35},{id:'joya',name:'除夜の鐘（年末限定）',price:200,ye:1,f:[130,196,262],gap:.03,type:'sine',dur:2.5}];
+const count=(a,v)=>a.filter(x=>x===v).length, groups=a=>[1,2,3,4,5,6].map(v=>count(a,v)).filter(Boolean).sort().join('');
+const BADGES=[
+ {id:'run',name:'階段',need:'4〜6個で連番',ok:a=>a.length>=4&&a.length<=6&&new Set(a).size===a.length&&Math.max(...a)-Math.min(...a)===a.length-1},
+ {id:'all',name:'全部そろい',need:'1〜6がすべて出る',ok:a=>new Set(a).size===6},
+ {id:'even',name:'偶数一色',need:'5個以上がすべて偶数',ok:a=>a.length>=5&&a.every(v=>v%2===0)},
+ {id:'odd',name:'奇数一色',need:'5個以上がすべて奇数',ok:a=>a.length>=5&&a.every(v=>v%2===1)},
+ {id:'pairs',name:'スリーペア',need:'6個で2個組が3つ',ok:a=>a.length===6&&groups(a)==='222'},
+ {id:'trios',name:'ダブルスリー',need:'6個で3個組が2つ',ok:a=>a.length===6&&groups(a)==='33'},
+ {id:'lucky',name:'ラッキー21',need:'出目の合計がちょうど21',ok:a=>a.reduce((x,y)=>x+y,0)===21}
+];
+// 季節の見た目（月は1〜12）
+function season(){
+ const d=new Date(),m=d.getMonth()+1;
+ if(m===1&&d.getDate()<=7)return {name:'お正月',bg:'radial-gradient(circle,#d8323c,#7a0c14)',fx:'newyear'};
+ if(m===7||m===8)return {name:'夏',bg:'linear-gradient(#1b8fd1,#0a4f7a 65%,#b9924f)',fx:'summer'};
+ return null;
+}
+function fanfare(){const x=SNDS.find(v=>v.id===S.snd);beep(x.f,x.gap,x.type,x.dur)}
 // priceがあれば購入式、condがあれば条件達成で解放
 const TITLES=[
  {id:'new',name:'かけだし',price:0},
@@ -150,6 +180,7 @@ const TITLES=[
  {id:'hit500',name:'ゾロ目の化身',need:'ゾロ目を500回達成',cond:()=>S.hits>=500},
  {id:'bg3',name:'模様替え名人',need:'背景を3種類所持',cond:()=>S.bgs.length>=3},
  {id:'roll5k',name:'不屈の挑戦者',need:'合計5000回振る',cond:()=>S.manual+S.auto>=5000},
+ {id:'nenmatsu',name:'年の瀬の勝負師（年末限定）',price:100,ye:1},
  {id:'double',name:'福の神（装備中は報酬2倍）',need:'6個のゾロ目を達成し、合計1万回振る',cond:()=>S.win[6]>0&&S.manual+S.auto>=10000,rare:1},
  {id:'first',name:'はじめてのゾロ目',need:'ゾロ目を1回達成',cond:()=>S.hits>0},
  {id:'hundred',name:'百戦錬磨',need:'合計100回振る',cond:()=>S.manual+S.auto>=100},
@@ -157,7 +188,9 @@ const TITLES=[
  {id:'five',name:'奇跡の目撃者',need:'5個のゾロ目を達成',cond:()=>S.win[5]>0,rare:1},
  {id:'six',name:'伝説の六連星',need:'6個のゾロ目を達成',cond:()=>S.win[6]>0,rare:1}
 ];
-const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',gamble:false,time:0,codes:[],skins:['ivory'],bg:'felt',bgs:['felt'],titles:['new'],tries:Object.fromEntries(NS.map(n=>[n,0])),win:Object.fromEntries(NS.map(n=>[n,0]))});
+// 珍しい出目の実績も称号として扱う
+BADGES.forEach(b=>TITLES.push({id:'b_'+b.id,name:b.name,need:b.need,cond:()=>S.badges.includes(b.id)}));
+const fresh=()=>({coins:0,earned:0,manual:0,auto:0,hits:0,pin:false,n:2,mute:false,skin:'ivory',title:'new',badges:[],fx:'color',fxs:['color'],snd:'basic',snds:['basic'],season:true,login:'',streak:0,daily:{date:'',r:0,m:0,h:0,done:[]},gamble:false,time:0,codes:[],skins:['ivory'],bg:'felt',bgs:['felt'],titles:['new'],tries:Object.fromEntries(NS.map(n=>[n,0])),win:Object.fromEntries(NS.map(n=>[n,0]))});
 let S=fresh();
 try{S={...S,...JSON.parse(localStorage.getItem(KEY))}}catch(e){}
 // 古いデータに7〜10個の記録欄を補う
@@ -171,13 +204,13 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let busy=false,left=0,faces=[1,6];
 
 let ac;
-function beep(freqs,gap=.08,type='triangle'){
+function beep(freqs,gap=.08,type='triangle',dur=.18){
  if(S.mute)return;
  try{
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
   freqs.forEach((f,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*gap;
-   o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.18);
-   o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.2)});
+   o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+   o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+.02)});
  }catch(e){}
 }
 
@@ -200,18 +233,19 @@ function shareText(){
   `所持コイン：${S.coins}枚`,
   best?`最高：${best}個ゾロ目`:'',
   rare.length?`レア称号：${rare.at(-1)}${rare.length>1?` ほか${rare.length-1}`:''}`:'',
-  '#ゾロ目チャレンジ'].filter(Boolean).join('\n');
+  '#ゾロ目チャレンジ',
+  'https://reimeysystem-cyber.github.io/zorome-challenge/'].filter(Boolean).join('\n').replace(/（[^）]*(限定|2倍)）/g,'');
 }
 function shop(el,list,owned,cur){
  $(el).innerHTML=list.map(x=>{const has=S[owned].includes(x.id),eq=S[cur]===x.id;
   return `<div class="item"><span>${x.name}${x.need?`<br><small>条件：${x.need}</small>`:''}</span><button class="${eq?'on':''}" data-id="${x.id}" ${eq||(!has&&(x.cond||S.coins<x.price))?'disabled':''}>${eq?'装備中':has?'装備する':x.cond?'未達成':x.price+'コインで購入'}</button></div>`}).join('');
  $(el).onclick=e=>{const x=list.find(i=>i.id===e.target.dataset.id);if(!x)return;
   if(!S[owned].includes(x.id)){if(x.cond||S.coins<x.price)return;S.coins-=x.price;S[owned].push(x.id);beep([880,1320])}
-  S[cur]=x.id;save();render();if(!busy)drawDice()};
+  S[cur]=x.id;save();render();if(el==='snds')fanfare();if(el==='fxs')celebrate(x.id);if(!busy)drawDice()};
 }
 // 称号の分類
-const CATS={coin:'コイン購入',zoro:'ゾロ目',skin:'スキン・背景',play:'やり込み'};
-const catOf=t=>!t.cond?'coin':['double','hit50','hit500','first','pin','five','six','seven','ten'].includes(t.id)?'zoro':['bg3','allskin','sk8','niji','santa'].includes(t.id)?'skin':'play';
+const CATS={coin:'コイン購入',zoro:'ゾロ目',me:'出目',skin:'スキン・背景',play:'やり込み'};
+const catOf=t=>t.id.startsWith('b_')?'me':!t.cond?'coin':['double','hit50','hit500','first','pin','five','six','seven','ten'].includes(t.id)?'zoro':['bg3','allskin','sk8','niji','santa'].includes(t.id)?'skin':'play';
 let cat='coin';
 function renderCats(){
  $('cats').innerHTML=Object.entries(CATS).map(([k,name])=>{const list=TITLES.filter(t=>catOf(t)===k);
@@ -223,13 +257,43 @@ const IMG='zorome-bg';
 let bgImg='';
 try{bgImg=localStorage.getItem(IMG)||''}catch(e){}
 function applyBg(){
- $('table').style.background=S.bg==='custom'&&bgImg?`linear-gradient(#0005,#0005),url(${bgImg}) center/cover`:BGS.find(b=>b.id===S.bg).bg;
+ const sn=S.season&&season();
+ $('table').style.background=sn?sn.bg:S.bg==='custom'&&bgImg?`linear-gradient(#0005,#0005),url(${bgImg}) center/cover`:BGS.find(b=>b.id===S.bg).bg;
  $('custom').hidden=!S.bgs.includes('custom');
 }
+const MISSIONS=[{name:'手動で10回振る',key:'m',goal:10,coins:20},{name:'合計50回振る',key:'r',goal:50,coins:30},{name:'ゾロ目を5回出す',key:'h',goal:5,coins:50}];
+const dateKey=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString('sv')};
+function today(){
+ if(S.daily.date!==dateKey())S.daily={date:dateKey(),r:0,m:0,h:0,done:[]};
+ return S.daily;
+}
+function mission(isAuto,hit){
+ const d=today();d.r++;if(!isAuto)d.m++;if(hit)d.h++;
+ let text='';
+ MISSIONS.forEach((x,i)=>{if(!d.done.includes(i)&&d[x.key]>=x.goal){d.done.push(i);S.coins+=x.coins;S.earned+=x.coins;text+=`　✅ミッション達成 +${x.coins}`}});
+ return text;
+}
+function loginBonus(){
+ if(S.login>=dateKey())return false;
+ S.streak=S.login===dateKey(1)?S.streak+1:1;S.login=dateKey();
+ const c=Math.min(50,15+5*S.streak);S.coins+=c;S.earned+=c;
+ $('msg').textContent=`🎁 ログインボーナス +${c}コイン（連続${S.streak}日）`;
+ return true;
+}
+function renderMissions(){
+ const d=today();
+ $('missions').innerHTML=`<p>連続ログイン ${S.streak}日。ミッションは日付が変わるとリセットします。</p>`+MISSIONS.map((x,i)=>`<p>${d.done.includes(i)?'✅':'⬜'} ${x.name}（${Math.min(d[x.key],x.goal)}/${x.goal}）… ${x.coins}コイン</p>`).join('');
+}
+const yearEnd=()=>{const d=new Date();return d.getMonth()===11&&d.getDate()>=26};
+const avail=(list,owned)=>list.filter(x=>!x.ye||yearEnd()||S[owned].includes(x.id));
 function render(){
+ renderMissions();
  if(unlock().length)save();
  renderCats();
- shop('bgs',BGS,'bgs','bg');applyBg();
+ shop('bgs',avail(BGS,'bgs'),'bgs','bg');applyBg();
+ shop('fxs',avail(FXS,'fxs'),'fxs','fx');shop('snds',avail(SNDS,'snds'),'snds','snd');
+ $('seasonBtn').textContent=`季節の見た目：${S.season?'オン':'オフ'}`;
+ $('seasonNote').textContent=season()?`今は${season().name}の見た目です。オンの間は背景と紙吹雪が季節仕様になります。`:'お正月（1/1〜1/7）と夏（7〜8月）に見た目が変わります。';
  const total=S.manual+S.auto,open=S.manual>=10;
  $('coins').textContent=`🪙 ${S.coins}`;
  $('title').textContent=`称号：${TITLES.find(t=>t.id===S.title).name}`;
@@ -242,13 +306,26 @@ function render(){
  $('auto').disabled=!open||(busy&&!left);
  $('times').disabled=!open||left>0;
  $('auto').textContent=!open?`🔒 あと${10-S.manual}回の手動で解放`:left?`停止する（残り${left===Infinity?'∞':left}）`:'自動ロール開始';
- shop('skins',SKINS.filter(x=>!x.limited||S.skins.includes(x.id)),'skins','skin');shop('titles',TITLES.filter(t=>catOf(t)===cat),'titles','title');
+ shop('skins',avail(SKINS,'skins').filter(x=>!x.limited||S.skins.includes(x.id)),'skins','skin');shop('titles',avail(TITLES,'titles').filter(t=>catOf(t)===cat),'titles','title');
  $('stats').innerHTML=`<p>総ロール ${total}回（手動 ${S.manual}／自動 ${S.auto}）<br>ゾロ目 ${S.hits}回、ゾロ目率 ${total?(S.hits/total*100).toFixed(2):'0.00'}%<br>所持 ${S.coins}コイン、累計獲得 ${S.earned}コイン</p><table><tr><th>個数</th><th>挑戦</th><th>達成</th></tr>${NS.filter(n=>n<=6||S.win[6]>0).map(n=>`<tr><td>${n}個</td><td>${S.tries[n]}</td><td>${S.win[n]}</td></tr>`).join('')}</table>`;
  $('share').value=shareText();
 }
-function celebrate(){
+function celebrate(preview){
+ const fx=preview||(S.season&&season()?.fx)||S.fx,r=Math.random;
+ const chars={heart:'♥',star:'★',note:'♪',clover:'♣',hanabi:'✺'};
  for(let i=0;i<60;i++){const c=document.createElement('div');c.className='confetti';
-  c.style.cssText=`left:${Math.random()*100}vw;background:hsl(${Math.random()*360} 90% 60%);animation-delay:${Math.random()*.5}s`;
+  const color={color:`hsl(${r()*360} 90% 60%)`,gold:`hsl(${40+r()*15} 100% ${50+r()*30}%)`,sakura:'#ffb7d0',snow:'#fff',heart:'#ff5c8a',star:'#ffe45c',note:`hsl(${180+r()*140} 90% 70%)`,clover:'#3ddc6a',coin:'#ffcb3d',rainbow:`hsl(${i*24} 95% 60%)`,hanabi:`hsl(${i%3*120+40} 100% 65%)`,newyear:['#fff','#ffcb3d','#ff4040'][i%3],summer:['#fff','#5ee7ff','#ffe45c'][i%3]}[fx];
+  c.style.cssText=`left:${r()*100}vw;animation-delay:${r()*.5}s;`;
+  if(chars[fx]){c.textContent=chars[fx];c.style.color=color;c.style.fontSize='22px';c.style.width=c.style.height='auto'}
+  else{c.style.background=color;if(['snow','summer','coin'].includes(fx)){c.style.borderRadius='50%';c.style.height='9px'}
+   if(fx==='coin'){c.style.width=c.style.height='16px';c.style.border='2px solid #a87400'}
+   if(fx==='rainbow'){c.style.width='6px';c.style.height='30px'}if(fx==='sakura')c.style.borderRadius='100% 0'}
+  if(fx==='hanabi'){
+   // 3か所から放射状に広げる
+   const ang=r()*6.28,d=60+r()*90;
+   c.style.left=`${20+i%3*30}vw`;c.style.top=`${20+i%3%2*15}vh`;c.style.animation=`burst 1.4s ${i%3*.25}s ease-out both`;
+   c.style.setProperty('--x',`${Math.cos(ang)*d}px`);c.style.setProperty('--y',`${Math.sin(ang)*d}px`);
+  }
   document.body.append(c);setTimeout(()=>c.remove(),2500)}
 }
 function roll(isAuto){
@@ -265,15 +342,17 @@ function roll(isAuto){
   const same=Math.max(...[1,2,3,4,5,6].map(v=>faces.filter(f=>f===v).length));
   isAuto?S.auto++:S.manual++;S.tries[n]++;
   let gain=0,text='残念、もう一度！';
-  if(same===n){gain=PAY[n]*(gamble?3:1);S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;beep([523,659,784,1047,784,1047],.11);celebrate()}
+  if(same===n){gain=PAY[n]*(gamble?3:1);S.hits++;S.win[n]++;if(n>=3&&faces[0]===1)S.pin=true;text=`🎉 ${faces[0]}のゾロ目！`;fanfare();celebrate()}
   else if(!gamble&&n>2&&same===n-1){gain=NEAR[n];text='惜しい！あと1個！';beep([440,554])}
   gain*=boost;S.coins+=gain;S.earned+=gain;
+  const bonus=mission(isAuto,same===n);
+  BADGES.forEach(x=>{if(!S.badges.includes(x.id)&&x.ok(faces))S.badges.push(x.id)});
   const got=unlock();
   if(got.length)text+=`　「${got.join('」「')}」解放！`;
   if(same===6&&n===6&&S.win[6]===1)text+='　🔓 7〜10個が解放！';
   if(!isAuto&&S.manual===10)text+='　🔓 自動ロール解放！';
   $('table').classList.remove('rolling');if(same===n)$('table').classList.add('win');
-  drawDice();$('msg').textContent=text+(gain?`　+${gain}コイン`:'');
+  drawDice();$('msg').textContent=text+(gain?`　+${gain}コイン`:'')+bonus;
   if(gain){const f=document.createElement('div');f.className='float';f.textContent='+'+gain;$('table').append(f);setTimeout(()=>f.remove(),1200)}
   busy=false;
   if(isAuto&&left>0)left--;
@@ -312,6 +391,7 @@ $('file').onchange=e=>{
  img.onerror=()=>say('この画像は読み込めません。JPGかPNGを選んでください。');
  img.src=url;
 };
+$('seasonBtn').onclick=()=>{S.season=!S.season;save();render()};
 $('roll').onclick=()=>roll(false);
 $('auto').onclick=()=>{if(left){left=0;render()}else if(S.manual>=10){left=Number($('times').value);roll(true)}};
 $('counts').onclick=e=>{const n=+e.target.dataset.n;if(!n||busy||left)return;S.n=n;faces=Array.from({length:n},(_,i)=>i%6+1);$('table').classList.remove('win');drawDice();save();render()};
@@ -336,9 +416,11 @@ function decode(text){
  ['coins','earned','manual','auto','hits','time'].forEach(k=>r[k]=num(d[k]));
  NS.forEach(n=>{r.tries[n]=num(d.tries?.[n]);r.win[n]=num(d.win?.[n])});
  if(Array.isArray(d.codes))r.codes=d.codes.filter(c=>typeof c==='string');
- r.gamble=d.gamble===true;r.pin=d.pin===true;r.mute=d.mute===true;
+ r.gamble=d.gamble===true; r.login=typeof d.login==='string'?d.login:'';r.streak=num(d.streak);
+ r.daily={date:String(d.daily?.date||''),r:num(d.daily?.r),m:num(d.daily?.m),h:num(d.daily?.h),done:[0,1,2].filter(i=>d.daily?.done?.includes(i))};
+ r.pin=d.pin===true;r.season=d.season!==false;r.badges=BADGES.map(x=>x.id).filter(i=>d.badges?.includes(i));r.mute=d.mute===true;
  if(NS.includes(d.n)&&(d.n<=6||r.win[6]>0))r.n=d.n;
- [['skins','skin',SKINS],['bgs','bg',BGS],['titles','title',TITLES]].forEach(([owned,cur,list])=>{
+ [['skins','skin',SKINS],['bgs','bg',BGS],['fxs','fx',FXS],['snds','snd',SNDS],['titles','title',TITLES]].forEach(([owned,cur,list])=>{
   list.forEach(x=>{if(d[owned]?.includes(x.id)&&!r[owned].includes(x.id))r[owned].push(x.id)});
   if(r[owned].includes(d[cur]))r[cur]=d[cur];
  });
@@ -369,15 +451,16 @@ const panels=heads.map((h,i)=>{
  const p=document.createElement('div');p.className='panel';p.hidden=i>0;
  while(h.nextElementSibling&&h.nextElementSibling.tagName!=='H2')p.append(h.nextElementSibling);
  h.replaceWith(p);
- const b=document.createElement('button');b.textContent=['スキン','背景','称号','統計','共有','引き継ぎ'][i];b.className=i?'':'on';
+ const b=document.createElement('button');b.textContent=['スキン','背景','紙吹雪','効果音','称号','ミッション','統計','共有','引き継ぎ'][i];b.className=i?'':'on';
  b.onclick=()=>{panels.forEach((q,j)=>{q.hidden=j!==i;tabs.children[j].className=j===i?'on':''})};
  tabs.append(b);return p;
 });
-if(location.hash===''&&$('note').textContent)tabs.children[5].click();
-unlock();save();drawDice();render();
+if(location.hash===''&&$('note').textContent)tabs.children[8].click();
+loginBonus();unlock();save();drawDice();render();
 // 画面を表示している間だけプレイ時間を数える
 setInterval(()=>{
  if(document.hidden)return;
+ if(!busy&&!left&&loginBonus()){save();render()}
  const before=playTime();S.time++;save();
  if(before!==playTime()&&document.activeElement!==$('share'))$('share').value=shareText();
 },1000);
