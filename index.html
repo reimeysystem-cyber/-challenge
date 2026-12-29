@@ -465,7 +465,7 @@ function decode(text){
  return r;
 }
 $('issue').onclick=async()=>{
- $('backup').value=location.href.split('#')[0]+'#save='+btoa(JSON.stringify(S));
+ $('backup').value=location.href.split('#')[0]+'#save='+btoa(JSON.stringify(S,(k,v)=>k==='seen'?undefined:v));
  try{await navigator.clipboard.writeText($('backup').value);$('note').textContent='発行してコピーしました。'}
  catch(e){$('backup').select();$('note').textContent='発行しました。欄の文字をコピーしてください。'}
 };
