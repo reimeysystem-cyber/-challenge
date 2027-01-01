@@ -142,14 +142,19 @@ const BGS=[
 ];
 // ★お知らせはここに追加（新しいものを一番上に書く）
 const NEWS=[
+ ['1/1','あけましておめでとうございます！背景が変えられない不具合を直しました。'],
  ['12/28','新しいスキンと背景、難関の称号を追加。ログイン報酬が日ごとに変わります！'],
  ['12/28','お知らせ欄を追加しました。'],
- ['12/28','年末限定アイテムを販売中です（12/31まで）。'],
  ['12/28','遊ぶほどタブやアイテムが解放されるようになりました。']
 ];
 // ★コードはここに追加（左側は必ず小文字で書く）
 const CODES={
  start:{coins:50},
+ newyear:{coins:2027,from:'2027-01-01',to:'2027-01-07'},
+ otoshidama:{coins:500,from:'2027-01-01',to:'2027-01-03'},
+ omisoka:{coins:108,from:'2026-12-31',to:'2026-12-31'},
+ thankyou:{coins:300},
+ dice:{coins:100},
  christmas:{skin:'xmas'},
  haikeifree:{bg:'custom'}
 };
@@ -199,6 +204,7 @@ const TITLES=[
  {id:'nenmatsu',name:'年の瀬の勝負師（年末限定）',price:100,ye:1},
  {id:'triple',name:'大黒天（装備中は報酬3倍）',need:'6個のゾロ目を5回達成し、合計5万回振る',cond:()=>S.win[6]>=5&&rolls()>=50000,rare:1},
  {id:'ace10',name:'創世のサイコロ',need:'10個で1のゾロ目を出す',cond:()=>S.ace10,rare:1},
+ {id:'hinode',name:'初日の出',need:'新年コードを入力',cond:()=>S.codes.includes('newyear')},
  {id:'double',name:'福の神（装備中は報酬2倍）',need:'6個のゾロ目を達成し、合計1万回振る',cond:()=>S.win[6]>0&&S.manual+S.auto>=10000,rare:1},
  {id:'first',name:'はじめてのゾロ目',need:'ゾロ目を1回達成',cond:()=>S.hits>0},
  {id:'hundred',name:'百戦錬磨',need:'合計100回振る',cond:()=>S.manual+S.auto>=100},
@@ -275,7 +281,7 @@ const IMG='zorome-bg';
 let bgImg='';
 try{bgImg=localStorage.getItem(IMG)||''}catch(e){}
 function applyBg(){
- const sn=S.season&&season();
+ const sn=S.season&&S.bg==='felt'&&season();
  $('table').style.background=sn?sn.bg:S.bg==='custom'&&bgImg?`linear-gradient(#0005,#0005),url(${bgImg}) center/cover`:BGS.find(b=>b.id===S.bg).bg;
  $('custom').hidden=!S.bgs.includes('custom');
 }
@@ -331,7 +337,7 @@ function render(){
  shop('bgs',avail(BGS,'bgs'),'bgs','bg');applyBg();
  shop('fxs',avail(FXS,'fxs'),'fxs','fx');shop('snds',avail(SNDS,'snds'),'snds','snd');
  $('seasonBtn').textContent=`季節の見た目：${S.season?'オン':'オフ'}`;
- $('seasonNote').textContent=season()?`今は${season().name}の見た目です。オンの間は背景と紙吹雪が季節仕様になります。`:'お正月（1/1〜1/7）と夏（7〜8月）に見た目が変わります。';
+ $('seasonNote').textContent=season()?`今は${season().name}の見た目です。背景と紙吹雪が標準のときに、季節仕様になります。`:'お正月（1/1〜1/7）と夏（7〜8月）に見た目が変わります。';
  const total=S.manual+S.auto,open=S.manual>=10;
  $('coins').textContent=`🪙 ${S.coins}`;
  $('title').textContent=`称号：${TITLES.find(t=>t.id===S.title).name}`;
@@ -349,7 +355,7 @@ function render(){
  $('share').value=shareText();
 }
 function celebrate(preview){
- const fx=preview||(S.season&&season()?.fx)||S.fx,r=Math.random;
+ const fx=preview||(S.season&&S.fx==='color'&&season()?.fx)||S.fx,r=Math.random;
  const chars={heart:'♥',star:'★',note:'♪',clover:'♣',hanabi:'✺'};
  for(let i=0;i<60;i++){const c=document.createElement('div');c.className='confetti';
   const color={color:`hsl(${r()*360} 90% 60%)`,gold:`hsl(${40+r()*15} 100% ${50+r()*30}%)`,sakura:'#ffb7d0',snow:'#fff',heart:'#ff5c8a',star:'#ffe45c',note:`hsl(${180+r()*140} 90% 70%)`,clover:'#3ddc6a',coin:'#ffcb3d',rainbow:`hsl(${i*24} 95% 60%)`,hanabi:`hsl(${i%3*120+40} 100% 65%)`,newyear:['#fff','#ffcb3d','#ff4040'][i%3],summer:['#fff','#5ee7ff','#ffe45c'][i%3]}[fx];
@@ -406,6 +412,11 @@ $('codeUse').onclick=()=>{
  if(!Object.hasOwn(CODES,c))return say('そのコードは使えません。');
  if(S.codes.includes(c))return say('このコードは受け取り済みです。');
  const g=CODES[c];
+ if((g.from&&dateKey()<g.from)||(g.to&&dateKey()>g.to))return say('このコードは期間外です。');
+ if(g.all){ // テスト用の全解放
+  [['skins',SKINS],['bgs',BGS],['fxs',FXS],['snds',SNDS],['titles',TITLES]].forEach(([k,l])=>S[k]=l.map(x=>x.id));
+  S.manual=Math.max(S.manual,100);S.win[6]=Math.max(S.win[6],1);
+ }
  if(g.coins){S.coins+=g.coins;S.earned+=g.coins}
  if(g.skin&&!S.skins.includes(g.skin))S.skins.push(g.skin);
  if(g.bg&&!S.bgs.includes(g.bg))S.bgs.push(g.bg);
